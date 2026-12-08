@@ -107,6 +107,13 @@ func (s *csiNodeSyncer) SyncFn(daemonSetRestartedKey string, daemonSetRestartedV
 		return err
 	}
 
+	// mergo keeps the existing registrar Lifecycle, so clear it explicitly to drop the obsolete preStop hook.
+	for i := range out.Spec.Template.Spec.Containers {
+		if out.Spec.Template.Spec.Containers[i].Name == csiNodeDriverRegistrarContainerName {
+			out.Spec.Template.Spec.Containers[i].Lifecycle = nil
+		}
+	}
+
 	return nil
 }
 
@@ -206,13 +213,6 @@ func (s *csiNodeSyncer) ensureContainersSpec() []corev1.Container {
 			"--v=5",
 		},
 	)
-	registrar.Lifecycle = &corev1.Lifecycle{
-		PreStop: &corev1.LifecycleHandler{
-			Exec: &corev1.ExecAction{
-				Command: []string{"/bin/sh", "-c", "rm -rf /registration/ibm-block-csi-driver-reg.sock /csi/csi.sock"},
-			},
-		},
-	}
 	registrar.SecurityContext = &corev1.SecurityContext{AllowPrivilegeEscalation: boolptr.False()}
 	fillSecurityContextCapabilities(registrar.SecurityContext)
 	registrar.ImagePullPolicy = s.getCSINodeDriverRegistrarPullPolicy()
